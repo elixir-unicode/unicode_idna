@@ -1,6 +1,10 @@
 # Changelog
 
-## Unicode IDNA [v0.1.0] 2026-05-04
+## [v0.2.0] — 2026-08-03
+
+* Update `unicode` to `{:unicode, "~> 2.0"}`
+
+## [v0.1.0] — 2026-05-04
 
 Initial release.
 

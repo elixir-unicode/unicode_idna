@@ -1,7 +1,7 @@
 defmodule Unicode.IDNA.MixProject do
   use Mix.Project
 
-  @version "0.1.0"
+  @version "0.2.0"
 
   def project do
     [
@@ -56,7 +56,7 @@ defmodule Unicode.IDNA.MixProject do
 
   defp deps do
     [
-      {:unicode, "~> 1.22"},
+      {:unicode, "~> 2.0"},
       {:ex_doc, "~> 0.24", only: [:dev, :release], runtime: false, optional: true},
       {:dialyxir, "~> 1.1", only: [:dev, :test], runtime: false, optional: true}
     ]
