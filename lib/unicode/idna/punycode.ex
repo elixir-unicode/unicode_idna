@@ -44,6 +44,9 @@ defmodule Unicode.IDNA.Punycode do
     32-bit integer arithmetic. This can only occur for pathological
     inputs.
 
+  * `{:error, :invalid_input}` if `string` is not a binary or is
+    not valid UTF-8.
+
   ### Examples
 
       iex> Unicode.IDNA.Punycode.encode("bücher")
@@ -55,10 +58,24 @@ defmodule Unicode.IDNA.Punycode do
       iex> Unicode.IDNA.Punycode.encode("abc")
       {:ok, "abc-"}
 
+      iex> Unicode.IDNA.Punycode.encode(nil)
+      {:error, :invalid_input}
+
   """
-  @spec encode(String.t()) :: {:ok, binary} | {:error, :overflow}
+  @spec encode(term()) :: {:ok, binary} | {:error, :overflow | :invalid_input}
   def encode(string) when is_binary(string) do
-    codepoints = String.to_charlist(string)
+    if String.valid?(string) do
+      encode_codepoints(String.to_charlist(string))
+    else
+      {:error, :invalid_input}
+    end
+  end
+
+  def encode(_string) do
+    {:error, :invalid_input}
+  end
+
+  defp encode_codepoints(codepoints) do
     {basic, non_basic} = Enum.split_with(codepoints, &basic?/1)
     output = Enum.map(basic, fn cp -> cp end)
     h = b = length(basic)
@@ -179,8 +196,9 @@ defmodule Unicode.IDNA.Punycode do
 
   * `{:ok, decoded}` on success.
 
-  * `{:error, :invalid_input}` if the input contains characters
-    outside the Punycode alphabet.
+  * `{:error, :invalid_input}` if the input is not a binary, is not
+    valid UTF-8, or contains characters outside the Punycode
+    alphabet.
 
   * `{:error, :overflow}` if decoding would overflow the RFC 3492
     integer arithmetic.
@@ -196,11 +214,24 @@ defmodule Unicode.IDNA.Punycode do
       iex> Unicode.IDNA.Punycode.decode("abc-")
       {:ok, "abc"}
 
-  """
-  @spec decode(String.t()) :: {:ok, String.t()} | {:error, :invalid_input | :overflow}
-  def decode(string) when is_binary(string) do
-    chars = String.to_charlist(string)
+      iex> Unicode.IDNA.Punycode.decode(<<0xFF>>)
+      {:error, :invalid_input}
 
+  """
+  @spec decode(term()) :: {:ok, String.t()} | {:error, :invalid_input | :overflow}
+  def decode(string) when is_binary(string) do
+    if String.valid?(string) do
+      decode_chars(String.to_charlist(string))
+    else
+      {:error, :invalid_input}
+    end
+  end
+
+  def decode(_string) do
+    {:error, :invalid_input}
+  end
+
+  defp decode_chars(chars) do
     {basic, extended} =
       case split_at_last_hyphen(chars) do
         {basic, [?- | extended]} -> {basic, extended}

@@ -29,7 +29,11 @@ defmodule Unicode.IDNA.Context do
   * `:ok` if every join control in the label is in a permitted
     context (or if the label contains no join controls).
 
-  * `{:error, :context}` otherwise.
+  * `{:error, :context}` if a join control is not in a permitted
+    context.
+
+  * `{:error, :invalid_input}` if `label` is not a binary or is not
+    valid UTF-8.
 
   ### Examples
 
@@ -39,11 +43,21 @@ defmodule Unicode.IDNA.Context do
       iex> Unicode.IDNA.Context.validate("hello\\u200Cworld")
       {:error, :context}
 
+      iex> Unicode.IDNA.Context.validate(nil)
+      {:error, :invalid_input}
+
   """
-  @spec validate(String.t()) :: :ok | {:error, :context}
+  @spec validate(term()) :: :ok | {:error, :context | :invalid_input}
   def validate(label) when is_binary(label) do
-    codepoints = String.to_charlist(label)
-    walk(codepoints, [])
+    if String.valid?(label) do
+      walk(String.to_charlist(label), [])
+    else
+      {:error, :invalid_input}
+    end
+  end
+
+  def validate(_label) do
+    {:error, :invalid_input}
   end
 
   defp walk([], _before), do: :ok

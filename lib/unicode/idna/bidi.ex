@@ -15,6 +15,18 @@ defmodule Unicode.IDNA.Bidi do
   Returns `true` if the label contains a right-to-left character
   and therefore must satisfy the bidi rule.
 
+  ### Arguments
+
+  * `label` is a `t:String.t/0` representing one domain label.
+
+  ### Returns
+
+  * `true` if `label` contains a character whose `Bidi_Class` is
+    `R`, `AL` or `AN`.
+
+  * `false` otherwise, including when `label` is not a binary or
+    is not valid UTF-8.
+
   ### Examples
 
       iex> Unicode.IDNA.Bidi.bidi_label?("hello")
@@ -24,11 +36,19 @@ defmodule Unicode.IDNA.Bidi do
       true
 
   """
-  @spec bidi_label?(String.t()) :: boolean
+  @spec bidi_label?(term()) :: boolean
   def bidi_label?(label) when is_binary(label) do
-    label
-    |> String.to_charlist()
-    |> Enum.any?(&rtl?/1)
+    if String.valid?(label) do
+      label
+      |> String.to_charlist()
+      |> Enum.any?(&rtl?/1)
+    else
+      false
+    end
+  end
+
+  def bidi_label?(_label) do
+    false
   end
 
   defp rtl?(codepoint) do
@@ -48,7 +68,10 @@ defmodule Unicode.IDNA.Bidi do
   * `:ok` if the label satisfies the bidi rule (or is not a bidi
     label).
 
-  * `{:error, :bidi}` otherwise.
+  * `{:error, :bidi}` if it does not.
+
+  * `{:error, :invalid_input}` if `label` is not a binary or is not
+    valid UTF-8.
 
   ### Examples
 
@@ -58,11 +81,24 @@ defmodule Unicode.IDNA.Bidi do
       iex> Unicode.IDNA.Bidi.validate("שלום")
       :ok
 
-  """
-  @spec validate(String.t()) :: :ok | {:error, :bidi}
-  def validate(label) when is_binary(label) do
-    codepoints = String.to_charlist(label)
+      iex> Unicode.IDNA.Bidi.validate(nil)
+      {:error, :invalid_input}
 
+  """
+  @spec validate(term()) :: :ok | {:error, :bidi | :invalid_input}
+  def validate(label) when is_binary(label) do
+    if String.valid?(label) do
+      validate_codepoints(String.to_charlist(label))
+    else
+      {:error, :invalid_input}
+    end
+  end
+
+  def validate(_label) do
+    {:error, :invalid_input}
+  end
+
+  defp validate_codepoints(codepoints) do
     if Enum.any?(codepoints, &rtl?/1) do
       check_bidi(codepoints)
     else
@@ -79,6 +115,20 @@ defmodule Unicode.IDNA.Bidi do
   whole-domain rule label-by-label; use `validate/1` for isolated
   labels that are not known to be part of a bidi domain.
 
+  ### Arguments
+
+  * `label` is a `t:String.t/0` representing one already-mapped
+    domain label.
+
+  ### Returns
+
+  * `:ok` if the label satisfies the bidi rule, or is empty.
+
+  * `{:error, :bidi}` if it does not.
+
+  * `{:error, :invalid_input}` if `label` is not a binary or is not
+    valid UTF-8.
+
   ### Examples
 
       iex> Unicode.IDNA.Bidi.validate_in_bidi_domain("hello")
@@ -88,13 +138,21 @@ defmodule Unicode.IDNA.Bidi do
       {:error, :bidi}
 
   """
-  @spec validate_in_bidi_domain(String.t()) :: :ok | {:error, :bidi}
+  @spec validate_in_bidi_domain(term()) :: :ok | {:error, :bidi | :invalid_input}
+  def validate_in_bidi_domain("") do
+    :ok
+  end
+
   def validate_in_bidi_domain(label) when is_binary(label) do
-    if label == "" do
-      :ok
-    else
+    if String.valid?(label) do
       check_bidi(String.to_charlist(label))
+    else
+      {:error, :invalid_input}
     end
+  end
+
+  def validate_in_bidi_domain(_label) do
+    {:error, :invalid_input}
   end
 
   defp check_bidi([]), do: {:error, :bidi}

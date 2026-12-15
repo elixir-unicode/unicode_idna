@@ -50,10 +50,22 @@ defmodule Unicode.IDNA.ConformanceParser do
       |> String.split(";")
       |> Enum.map(&String.trim/1)
 
-    [source, to_unicode, to_unicode_status, to_ascii_n, to_ascii_n_status, to_ascii_t,
-     to_ascii_t_status] = fields ++ List.duplicate("", 7 - length(fields))
+    [
+      source,
+      to_unicode,
+      to_unicode_status,
+      to_ascii_n,
+      to_ascii_n_status,
+      to_ascii_t,
+      to_ascii_t_status
+    ] = fields ++ List.duplicate("", 7 - length(fields))
 
-    fields_unescaped = [unescape(source), unescape(to_unicode), unescape(to_ascii_n), unescape(to_ascii_t)]
+    fields_unescaped = [
+      unescape(source),
+      unescape(to_unicode),
+      unescape(to_ascii_n),
+      unescape(to_ascii_t)
+    ]
 
     if Enum.any?(fields_unescaped, &(&1 == :ill_formed)) do
       %{ill_formed: true}

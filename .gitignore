@@ -22,3 +22,6 @@ erl_crash.dump
 # Ignore package tarball (built via "mix hex.build").
 unicode_idna-*.tar
 
+
+# Session context for Claude Code.
+CLAUDE.local.md

@@ -36,6 +36,8 @@ defmodule Unicode.IDNA do
           | :punycode_invalid
           | :label_too_long
           | :domain_too_long
+          | :invalid_input
+          | :invalid_options
 
   @typedoc """
   Options controlling UTS #46 processing.
@@ -64,6 +66,10 @@ defmodule Unicode.IDNA do
   * `:verify_dns_length` — default `true`. When `true`, each label
     must be 1–63 octets and the full domain (less the trailing
     `.`, if any) must be 1–253 octets.
+
+  Each option takes a boolean; any other value makes the call
+  return `{:error, :invalid_options}`. Keys not listed here are
+  ignored.
   """
   @type options :: [
           transitional: boolean,
@@ -82,6 +88,8 @@ defmodule Unicode.IDNA do
     use_std3_ascii_rules: true,
     verify_dns_length: true
   ]
+
+  @option_keys Keyword.keys(@default_options)
 
   @doc false
   @data_dir Path.join(__DIR__, "../../data") |> Path.expand()
@@ -102,7 +110,11 @@ defmodule Unicode.IDNA do
 
   * `{:ok, ascii_domain}` on success. The shape mirrors the input: a string in returns a string (labels rejoined with `.`); a list in returns the list of ASCII labels.
 
-  * `{:error, reason}` — see the `t:error/0` type.
+  * `{:error, :invalid_input}` if `domain` is neither a string nor a list of strings, or holds a string that is not valid UTF-8.
+
+  * `{:error, :invalid_options}` if `options` is not a keyword list or gives a known option a value that is not a boolean.
+
+  * `{:error, reason}` for a domain that fails UTS #46 processing — see the `t:error/0` type.
 
   ### Examples
 
@@ -127,28 +139,35 @@ defmodule Unicode.IDNA do
       iex> Unicode.IDNA.to_ascii("not_valid", use_std3_ascii_rules: false)
       {:ok, "not_valid"}
 
+      iex> Unicode.IDNA.to_ascii(nil)
+      {:error, :invalid_input}
+
   """
-  @spec to_ascii(String.t() | [String.t()], options) ::
+  @spec to_ascii(term(), options) ::
           {:ok, String.t() | [String.t()]} | {:error, error}
   def to_ascii(domain, options \\ [])
 
-  def to_ascii(domain, options) when is_binary(domain) and is_list(options) do
+  def to_ascii(domain, options) when is_binary(domain) do
     case to_ascii(String.split(domain, @label_separators), options) do
       {:ok, ascii_labels} -> {:ok, Enum.join(ascii_labels, ".")}
       {:error, _} = error -> error
     end
   end
 
-  def to_ascii(labels, options) when is_list(labels) and is_list(options) do
-    options = Keyword.merge(@default_options, options)
-
-    with {:ok, normalized_labels} <- map_normalize_each(labels, options),
+  def to_ascii(labels, options) when is_list(labels) do
+    with :ok <- validate_labels(labels),
+         {:ok, options} <- validate_options(options),
+         {:ok, normalized_labels} <- map_normalize_each(labels, options),
          {:ok, processed_labels} <- process_labels(normalized_labels, options),
          :ok <- check_domain_bidi(processed_labels, options),
          {:ok, ascii_labels} <- encode_labels(processed_labels),
          :ok <- verify_dns_length(ascii_labels, options) do
       {:ok, ascii_labels}
     end
+  end
+
+  def to_ascii(_domain, _options) do
+    {:error, :invalid_input}
   end
 
   @doc """
@@ -164,7 +183,9 @@ defmodule Unicode.IDNA do
 
   * `{:ok, unicode_domain}` on success — string in / string out, list in / list out.
 
-  * `{:error, reason}` on failure.
+  * `{:error, :invalid_input}` or `{:error, :invalid_options}` on input `to_ascii/2` would refuse in the same way.
+
+  * `{:error, reason}` for a domain that fails UTS #46 processing — see the `t:error/0` type.
 
   ### Examples
 
@@ -183,27 +204,34 @@ defmodule Unicode.IDNA do
       iex> Unicode.IDNA.to_unicode("bücher")
       {:ok, "bücher"}
 
+      iex> Unicode.IDNA.to_unicode("bücher.de", transitional: "yes")
+      {:error, :invalid_options}
+
   """
-  @spec to_unicode(String.t() | [String.t()], options) ::
+  @spec to_unicode(term(), options) ::
           {:ok, String.t() | [String.t()]} | {:error, error}
   def to_unicode(domain, options \\ [])
 
-  def to_unicode(domain, options) when is_binary(domain) and is_list(options) do
+  def to_unicode(domain, options) when is_binary(domain) do
     case to_unicode(String.split(domain, @label_separators), options) do
       {:ok, unicode_labels} -> {:ok, Enum.join(unicode_labels, ".")}
       {:error, _} = error -> error
     end
   end
 
-  def to_unicode(labels, options) when is_list(labels) and is_list(options) do
-    options = Keyword.merge(@default_options, options)
-
-    with {:ok, normalized_labels} <- map_normalize_each(labels, options),
+  def to_unicode(labels, options) when is_list(labels) do
+    with :ok <- validate_labels(labels),
+         {:ok, options} <- validate_options(options),
+         {:ok, normalized_labels} <- map_normalize_each(labels, options),
          {:ok, processed_labels} <- process_labels(normalized_labels, options),
          :ok <- check_domain_bidi(processed_labels, options),
          :ok <- verify_unicode_length(processed_labels, options) do
       {:ok, Enum.map(processed_labels, & &1.text)}
     end
+  end
+
+  def to_unicode(_domain, _options) do
+    {:error, :invalid_input}
   end
 
   @doc """
@@ -219,7 +247,9 @@ defmodule Unicode.IDNA do
 
   ### Returns
 
-  * `true` or `false`.
+  * `true` if `label` is valid.
+
+  * `false` if it is not, including when `label` is not a valid UTF-8 string or `options` is invalid.
 
   ### Examples
 
@@ -233,9 +263,56 @@ defmodule Unicode.IDNA do
       true
 
   """
-  @spec valid_label?(String.t(), options) :: boolean
-  def valid_label?(label, options \\ []) when is_binary(label) and is_list(options) do
+  @spec valid_label?(term(), options) :: boolean
+  def valid_label?(label, options \\ [])
+
+  def valid_label?(label, options) when is_binary(label) do
     match?({:ok, _}, to_ascii([label], options))
+  end
+
+  def valid_label?(_label, _options) do
+    false
+  end
+
+  ## Input checks
+
+  # Every label is a valid UTF-8 binary, and the list is proper.
+  defp validate_labels([]) do
+    :ok
+  end
+
+  defp validate_labels([label | rest]) when is_binary(label) do
+    if String.valid?(label) do
+      validate_labels(rest)
+    else
+      {:error, :invalid_input}
+    end
+  end
+
+  defp validate_labels(_labels) do
+    {:error, :invalid_input}
+  end
+
+  # A keyword list whose known options are booleans. Unknown keys are
+  # ignored, as they always have been.
+  defp validate_options(options) when is_list(options) do
+    if Keyword.keyword?(options) and Enum.all?(options, &valid_option?/1) do
+      {:ok, Keyword.merge(@default_options, options)}
+    else
+      {:error, :invalid_options}
+    end
+  end
+
+  defp validate_options(_options) do
+    {:error, :invalid_options}
+  end
+
+  defp valid_option?({key, value}) when key in @option_keys do
+    is_boolean(value)
+  end
+
+  defp valid_option?({_key, _value}) do
+    true
   end
 
   ## Internal pipeline

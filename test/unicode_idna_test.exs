@@ -7,6 +7,36 @@ defmodule Unicode.IDNA.Test do
   doctest Unicode.IDNA.Bidi
   doctest Unicode.IDNA.Context
 
+  @invalid_inputs [
+    nil,
+    :"",
+    :atom,
+    123,
+    1.5,
+    %{},
+    {"a", "com"},
+    <<0xFF, 0xFE>>,
+    "a" <> <<0xC3>>,
+    [nil],
+    ["a", 1],
+    [<<0xFF>>],
+    ["a" | "b"]
+  ]
+
+  @invalid_options [
+    nil,
+    %{},
+    [:transitional],
+    [{"transitional", true}],
+    [transitional: "yes"],
+    [check_hyphens: nil],
+    [check_bidi: 1],
+    [check_joiners: :maybe],
+    [use_std3_ascii_rules: "false"],
+    [verify_dns_length: []],
+    [{:transitional, true} | :tail]
+  ]
+
   describe "to_ascii/2" do
     test "ASCII labels are downcased and returned as-is" do
       assert Unicode.IDNA.to_ascii("ASCII") == {:ok, "ascii"}
@@ -67,6 +97,31 @@ defmodule Unicode.IDNA.Test do
       assert Unicode.IDNA.to_ascii("faß", transitional: true) == {:ok, "fass"}
       assert Unicode.IDNA.to_ascii("faß") == {:ok, "xn--fa-hia"}
     end
+
+    test "returns :invalid_input for anything that is not UTF-8 text or a list of it" do
+      for input <- @invalid_inputs do
+        assert Unicode.IDNA.to_ascii(input) == {:error, :invalid_input}, inspect(input)
+      end
+    end
+
+    test "returns :invalid_options for options that are not a keyword list of booleans" do
+      for options <- @invalid_options do
+        assert Unicode.IDNA.to_ascii("bücher.de", options) == {:error, :invalid_options},
+               inspect(options)
+
+        assert Unicode.IDNA.to_ascii(["bücher", "de"], options) == {:error, :invalid_options},
+               inspect(options)
+      end
+    end
+
+    test "ignores option keys it does not know" do
+      assert Unicode.IDNA.to_ascii("bücher.de", unknown: :value) == {:ok, "xn--bcher-kva.de"}
+    end
+
+    test "empty input is an empty label, not invalid input" do
+      assert Unicode.IDNA.to_ascii("") == {:error, :empty_label}
+      assert Unicode.IDNA.to_ascii([]) == {:error, :empty_label}
+    end
   end
 
   describe "to_unicode/2" do
@@ -87,6 +142,20 @@ defmodule Unicode.IDNA.Test do
     test "rejects malformed Punycode" do
       assert Unicode.IDNA.to_unicode("xn--!!") == {:error, :punycode_invalid}
     end
+
+    test "returns :invalid_input for anything that is not UTF-8 text or a list of it" do
+      for input <- @invalid_inputs do
+        assert Unicode.IDNA.to_unicode(input) == {:error, :invalid_input}, inspect(input)
+      end
+    end
+
+    test "returns :invalid_options for options that are not a keyword list of booleans" do
+      for options <- @invalid_options do
+        assert Unicode.IDNA.to_unicode("xn--bcher-kva.de", options) ==
+                 {:error, :invalid_options},
+               inspect(options)
+      end
+    end
   end
 
   describe "valid_label?/2" do
@@ -100,6 +169,18 @@ defmodule Unicode.IDNA.Test do
       refute Unicode.IDNA.valid_label?("not_valid")
       refute Unicode.IDNA.valid_label?("-bad")
       refute Unicode.IDNA.valid_label?("")
+    end
+
+    test "false for input that is not a UTF-8 string" do
+      for input <- @invalid_inputs do
+        refute Unicode.IDNA.valid_label?(input), inspect(input)
+      end
+    end
+
+    test "false for invalid options" do
+      for options <- @invalid_options do
+        refute Unicode.IDNA.valid_label?("bücher", options), inspect(options)
+      end
     end
   end
 
@@ -184,6 +265,13 @@ defmodule Unicode.IDNA.Test do
         assert Unicode.IDNA.Punycode.decode(unquote(ace)) == {:ok, unquote(unicode)}
       end
     end
+
+    test "encode and decode return :invalid_input for anything but a UTF-8 string" do
+      for input <- [nil, :atom, 123, ["a"], <<0xFF>>, "a" <> <<0xC3>>] do
+        assert Unicode.IDNA.Punycode.encode(input) == {:error, :invalid_input}, inspect(input)
+        assert Unicode.IDNA.Punycode.decode(input) == {:error, :invalid_input}, inspect(input)
+      end
+    end
   end
 
   describe "bidi rule" do
@@ -199,6 +287,17 @@ defmodule Unicode.IDNA.Test do
     test "well-formed RTL label is accepted" do
       assert Unicode.IDNA.Bidi.validate("שלום") == :ok
     end
+
+    test "returns :invalid_input, or false, for anything but a UTF-8 string" do
+      for input <- [nil, :atom, 123, ["a"], <<0xFF>>, "a" <> <<0xC3>>] do
+        assert Unicode.IDNA.Bidi.validate(input) == {:error, :invalid_input}, inspect(input)
+
+        assert Unicode.IDNA.Bidi.validate_in_bidi_domain(input) == {:error, :invalid_input},
+               inspect(input)
+
+        refute Unicode.IDNA.Bidi.bidi_label?(input), inspect(input)
+      end
+    end
   end
 
   describe "CONTEXTJ" do
@@ -212,6 +311,12 @@ defmodule Unicode.IDNA.Test do
 
     test "label without join controls is accepted" do
       assert Unicode.IDNA.Context.validate("hello") == :ok
+    end
+
+    test "returns :invalid_input for anything but a UTF-8 string" do
+      for input <- [nil, :atom, 123, ["a"], <<0xFF>>, "a" <> <<0xC3>>] do
+        assert Unicode.IDNA.Context.validate(input) == {:error, :invalid_input}, inspect(input)
+      end
     end
   end
 end

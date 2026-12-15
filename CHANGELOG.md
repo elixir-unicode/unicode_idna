@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.3.0] — Unreleased
+
+### Fixed
+
+* Every public function returns an error instead of raising on input that is not a UTF-8 string or a proper list of them: `{:error, :invalid_input}`, or `false` from `valid_label?/2` and `Bidi.bidi_label?/1`.
+
+* `to_ascii/2`, `to_unicode/2` and `valid_label?/2` refuse options that are not a keyword list of booleans with `{:error, :invalid_options}`; before, some raised and some non-boolean values were taken as `true`.
+
 ## [v0.2.0] — 2026-08-03
 
 * Update `unicode` to `{:unicode, "~> 2.0"}`
