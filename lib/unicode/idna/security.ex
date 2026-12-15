@@ -16,10 +16,10 @@ defmodule Unicode.IDNA.Security do
 
   """
 
-  alias Unicode.IDNA.Utils
-  alias Unicode.ScriptExtensions
   alias Unicode.GeneralCategory
+  alias Unicode.IDNA.Utils
   alias Unicode.NumericValue
+  alias Unicode.ScriptExtensions
 
   @typedoc """
   A UTS #39 §5.2 restriction level, from most to least restrictive.

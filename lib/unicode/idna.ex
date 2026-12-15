@@ -112,6 +112,20 @@ defmodule Unicode.IDNA do
 
   * `options` is a keyword list of UTS #46 options. See the type `t:options/0`.
 
+  ### Options
+
+  * `:transitional` is `true` for transitional processing. The default is `false`.
+
+  * `:check_hyphens` refuses hyphens at the start or end of a label, and at the third and fourth positions. The default is `true`.
+
+  * `:check_bidi` applies the RFC 5893 bidi rule to every label of a domain with a right-to-left character. The default is `true`.
+
+  * `:check_joiners` applies the RFC 5892 CONTEXTJ rules to ZWJ and ZWNJ. The default is `true`.
+
+  * `:use_std3_ascii_rules` limits ASCII in a label to letters, digits and hyphen. The default is `true`.
+
+  * `:verify_dns_length` limits a label to 63 octets and a domain to 253. The default is `true`.
+
   ### Returns
 
   * `{:ok, ascii_domain}` on success. The shape mirrors the input: a string in returns a string (labels rejoined with `.`); a list in returns the list of ASCII labels.
@@ -185,6 +199,10 @@ defmodule Unicode.IDNA do
 
   * `options` is a keyword list. See `to_ascii/2`.
 
+  ### Options
+
+  * The UTS #46 options of `to_ascii/2`, with the same defaults.
+
   ### Returns
 
   * `{:ok, unicode_domain}` on success — string in / string out, list in / list out.
@@ -251,6 +269,10 @@ defmodule Unicode.IDNA do
 
   * `options` is a keyword list. See `to_ascii/2`.
 
+  ### Options
+
+  * The UTS #46 options of `to_ascii/2`, with the same defaults.
+
   ### Returns
 
   * `true` if `label` is valid.
@@ -299,6 +321,10 @@ defmodule Unicode.IDNA do
 
   * `options` is a keyword list of UTS #46 options applied to a domain name. See the type `t:options/0`.
 
+  ### Options
+
+  * The UTS #46 options of `to_ascii/2`, with the same defaults.
+
   ### Returns
 
   * `{:ok, ascii_host}` on success: the domain name in ASCII, or the canonical IP address, followed by the port if there was one.
@@ -345,6 +371,10 @@ defmodule Unicode.IDNA do
   * `host` is a `t:String.t/0`; see `host_to_ascii/2`.
 
   * `options` is a keyword list of UTS #46 options. See the type `t:options/0`.
+
+  ### Options
+
+  * The UTS #46 options of `to_ascii/2`, with the same defaults.
 
   ### Returns
 
@@ -438,6 +468,10 @@ defmodule Unicode.IDNA do
   * `host` is a `t:String.t/0`; see `host_to_ascii/2`.
 
   * `options` is a keyword list of options; see `to_display/2`.
+
+  ### Options
+
+  * The options of `to_display/2`, with the same defaults.
 
   ### Returns
 
@@ -913,22 +947,25 @@ defmodule Unicode.IDNA do
   defp validate_label(label, from_ace?, options) do
     with :ok <- check_hyphens(label, from_ace?, options),
          :ok <- check_leading_combining_mark(label),
-         :ok <- check_codepoint_status(label, options),
-         :ok <- check_joiners(label, options) do
-      :ok
+         :ok <- check_codepoint_status(label, options) do
+      check_joiners(label, options)
     end
   end
 
   defp check_hyphens(label, _from_ace?, options) do
-    if not Keyword.fetch!(options, :check_hyphens) do
-      :ok
+    if Keyword.fetch!(options, :check_hyphens) do
+      hyphen_violation(label)
     else
-      cond do
-        String.starts_with?(label, "-") -> {:error, :hyphen_violation}
-        String.ends_with?(label, "-") -> {:error, :hyphen_violation}
-        double_hyphen_at_3_4?(label) -> {:error, :hyphen_violation}
-        true -> :ok
-      end
+      :ok
+    end
+  end
+
+  defp hyphen_violation(label) do
+    cond do
+      String.starts_with?(label, "-") -> {:error, :hyphen_violation}
+      String.ends_with?(label, "-") -> {:error, :hyphen_violation}
+      double_hyphen_at_3_4?(label) -> {:error, :hyphen_violation}
+      true -> :ok
     end
   end
 
@@ -968,23 +1005,31 @@ defmodule Unicode.IDNA do
 
     label
     |> String.to_charlist()
-    |> Enum.reduce_while(:ok, fn cp, _acc ->
-      cond do
-        cp < 0x80 ->
-          if std3? and not std3_valid_ascii?(cp) do
-            {:halt, {:error, :disallowed}}
-          else
-            {:cont, :ok}
-          end
+    |> check_codepoints(std3?)
+  end
 
-        true ->
-          case Mapping.lookup(cp) do
-            {:valid, _} -> {:cont, :ok}
-            {:deviation, _} -> {:cont, :ok}
-            _ -> {:halt, {:error, :disallowed}}
-          end
-      end
-    end)
+  defp check_codepoints([], _std3?) do
+    :ok
+  end
+
+  defp check_codepoints([cp | rest], std3?) do
+    if codepoint_valid?(cp, std3?) do
+      check_codepoints(rest, std3?)
+    else
+      {:error, :disallowed}
+    end
+  end
+
+  defp codepoint_valid?(cp, std3?) when cp < 0x80 do
+    not std3? or std3_valid_ascii?(cp)
+  end
+
+  defp codepoint_valid?(cp, _std3?) do
+    case Mapping.lookup(cp) do
+      {:valid, _} -> true
+      {:deviation, _} -> true
+      _other -> false
+    end
   end
 
   defp std3_valid_ascii?(cp) when cp in ?a..?z, do: true
@@ -1002,14 +1047,20 @@ defmodule Unicode.IDNA do
   # LTR labels) must satisfy the RFC 5893 bidi rule.
   defp check_domain_bidi(labels, options) do
     if Keyword.fetch!(options, :check_bidi) and bidi_domain?(labels) do
-      Enum.reduce_while(labels, :ok, fn %{text: text}, _acc ->
-        case Bidi.validate_in_bidi_domain(text) do
-          :ok -> {:cont, :ok}
-          {:error, _} = e -> {:halt, e}
-        end
-      end)
+      validate_bidi_labels(labels)
     else
       :ok
+    end
+  end
+
+  defp validate_bidi_labels([]) do
+    :ok
+  end
+
+  defp validate_bidi_labels([%{text: text} | rest]) do
+    case Bidi.validate_in_bidi_domain(text) do
+      :ok -> validate_bidi_labels(rest)
+      {:error, _} = error -> error
     end
   end
 

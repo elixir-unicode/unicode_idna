@@ -1,6 +1,6 @@
 # Changelog
 
-## [v0.3.0] — Unreleased
+## [v0.3.0] — 2026-12-15
 
 ### Added
 
@@ -10,6 +10,10 @@
 
 * `Unicode.IDNA.host_to_ascii/2` and `host_to_unicode/2` — convert a whole host (domain name or IP address, optional port and trailing root dot) as a `Host` header writes it. IPv6 is written as browsers write it, and a name ending in a number must be a strict IPv4 address.
 
+### Changed
+
+* Requires Elixir 1.17 or later and `unicode` 2.2 or later.
+
 ### Fixed
 
 * Every public function returns an error instead of raising on input that is not a UTF-8 string or a proper list of them: `{:error, :invalid_input}`, or `false` from `valid_label?/2` and `Bidi.bidi_label?/1`.
@@ -18,7 +22,7 @@
 
 ## [v0.2.0] — 2026-08-03
 
-* Update `unicode` to `{:unicode, "~> 2.0"}`
+* Update `unicode` to `{:unicode, "~> 2.0"}`.
 
 ## [v0.1.0] — 2026-05-04
 
@@ -26,9 +30,7 @@ Initial release.
 
 ### Public API
 
-* `Unicode.IDNA.to_ascii/2` and `Unicode.IDNA.to_unicode/2` — per-label UTS #46 ToASCII and ToUnicode.
-
-* `Unicode.IDNA.domain_to_ascii/2` and `Unicode.IDNA.domain_to_unicode/2` — full-domain wrappers that split on the IDNA label separators (`.`, `U+3002`, `U+FF0E`, `U+FF61`), apply mapping/normalization, validate per §4.1, and re-join.
+* `Unicode.IDNA.to_ascii/2` and `Unicode.IDNA.to_unicode/2` — UTS #46 ToASCII and ToUnicode for a domain name, split on the IDNA label separators (`.`, `U+3002`, `U+FF0E`, `U+FF61`), or for a list of labels.
 
 * `Unicode.IDNA.valid_label?/2` — predicate equivalent to a successful `to_ascii/2`.
 

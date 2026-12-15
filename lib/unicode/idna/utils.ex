@@ -1,6 +1,13 @@
 defmodule Unicode.IDNA.Utils do
   @moduledoc false
 
+  @idna_mapping_path Path.join(Unicode.IDNA.data_dir(), "idna_mapping_table.txt")
+  @external_resource @idna_mapping_path
+  @identifier_status_path Path.join(Unicode.IDNA.data_dir(), "identifier_status.txt")
+  @external_resource @identifier_status_path
+  @confusables_path Path.join(Unicode.IDNA.data_dir(), "confusables.txt")
+  @external_resource @confusables_path
+
   @doc """
   Parses the UTS #46 IDNA mapping table.
 
@@ -16,8 +23,6 @@ defmodule Unicode.IDNA.Utils do
 
   The list is sorted by `first_codepoint`.
   """
-  @idna_mapping_path Path.join(Unicode.IDNA.data_dir(), "idna_mapping_table.txt")
-  @external_resource @idna_mapping_path
   def idna_mapping do
     @idna_mapping_path
     |> File.stream!()
@@ -52,8 +57,6 @@ defmodule Unicode.IDNA.Utils do
   ranges whose `Identifier_Status` is `Allowed`. Every other code
   point is `Restricted`.
   """
-  @identifier_status_path Path.join(Unicode.IDNA.data_dir(), "identifier_status.txt")
-  @external_resource @identifier_status_path
   def identifier_allowed do
     @identifier_status_path
     |> File.stream!()
@@ -71,8 +74,6 @@ defmodule Unicode.IDNA.Utils do
   Returns a map of each source code point to the list of code
   points of its prototype.
   """
-  @confusables_path Path.join(Unicode.IDNA.data_dir(), "confusables.txt")
-  @external_resource @confusables_path
   def confusables do
     @confusables_path
     |> File.stream!()

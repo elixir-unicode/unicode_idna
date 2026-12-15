@@ -1,13 +1,13 @@
 defmodule Unicode.IDNA.MixProject do
   use Mix.Project
 
-  @version "0.2.0"
+  @version "0.3.0"
 
   def project do
     [
       app: :unicode_idna,
       version: @version,
-      elixir: "~> 1.12",
+      elixir: "~> 1.17",
       start_permanent: Mix.env() == :prod,
       build_embedded: Mix.env() == :prod,
       deps: deps(),
@@ -18,8 +18,7 @@ defmodule Unicode.IDNA.MixProject do
       package: package(),
       elixirc_paths: elixirc_paths(Mix.env()),
       dialyzer: [
-        plt_add_apps: ~w(mix inets public_key)a,
-        ignore_warnings: ".dialyzer_ignore_warnings"
+        plt_add_apps: ~w(mix inets public_key)a
       ]
     ]
   end
@@ -28,7 +27,8 @@ defmodule Unicode.IDNA.MixProject do
     """
     Pure-Elixir implementation of UTS #46 (IDNA 2008 Compatibility
     Processing) with Punycode (RFC 3492), bidi (RFC 5893) and
-    CONTEXTJ joiner rules.
+    CONTEXTJ joiner rules, host names with IP literals and ports, and
+    UTS #39 checks for showing domain names safely.
     """
   end
 
@@ -50,15 +50,26 @@ defmodule Unicode.IDNA.MixProject do
 
   def application do
     [
-      extra_applications: [:logger, :public_key, :inets, :ssl]
+      extra_applications: extra_applications(Mix.env())
     ]
+  end
+
+  # `:inets`, `:ssl` and `:public_key` serve only the
+  # `unicode_idna.download` task, which is compiled in dev and test.
+  defp extra_applications(env) when env in [:dev, :test] do
+    [:logger, :public_key, :inets, :ssl]
+  end
+
+  defp extra_applications(_env) do
+    [:logger]
   end
 
   defp deps do
     [
-      {:unicode, "~> 2.0"},
-      {:ex_doc, "~> 0.24", only: [:dev, :release], runtime: false, optional: true},
-      {:dialyxir, "~> 1.1", only: [:dev, :test], runtime: false, optional: true}
+      {:unicode, "~> 2.2"},
+      {:ex_doc, "~> 0.40", only: [:dev, :release], runtime: false, optional: true},
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false, optional: true},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
     ]
   end
 
@@ -80,8 +91,21 @@ defmodule Unicode.IDNA.MixProject do
         "LICENSE.md",
         "CHANGELOG.md"
       ],
-      formatters: ["html"],
+      formatters: ["html", "markdown"],
+      groups_for_modules: groups_for_modules(),
       skip_undefined_reference_warnings_on: ["changelog", "CHANGELOG.md"]
+    ]
+  end
+
+  defp groups_for_modules do
+    [
+      Security: [Unicode.IDNA.Security],
+      Algorithms: [
+        Unicode.IDNA.Punycode,
+        Unicode.IDNA.Bidi,
+        Unicode.IDNA.Context,
+        Unicode.IDNA.Mapping
+      ]
     ]
   end
 

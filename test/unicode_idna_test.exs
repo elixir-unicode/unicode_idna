@@ -1,6 +1,8 @@
 defmodule Unicode.IDNA.Test do
   use ExUnit.Case
 
+  alias Unicode.IDNA.{Bidi, Context, Punycode}
+
   doctest Unicode.IDNA
   doctest Unicode.IDNA.Punycode
   doctest Unicode.IDNA.Mapping
@@ -477,64 +479,64 @@ defmodule Unicode.IDNA.Test do
 
     for {unicode, ace} <- @rfc_3492_vectors do
       test "encode: #{unicode}" do
-        assert Unicode.IDNA.Punycode.encode(unquote(unicode)) == {:ok, unquote(ace)}
+        assert Punycode.encode(unquote(unicode)) == {:ok, unquote(ace)}
       end
 
       test "decode: #{ace}" do
-        assert Unicode.IDNA.Punycode.decode(unquote(ace)) == {:ok, unquote(unicode)}
+        assert Punycode.decode(unquote(ace)) == {:ok, unquote(unicode)}
       end
     end
 
     test "encode and decode return :invalid_input for anything but a UTF-8 string" do
       for input <- [nil, :atom, 123, ["a"], <<0xFF>>, "a" <> <<0xC3>>] do
-        assert Unicode.IDNA.Punycode.encode(input) == {:error, :invalid_input}, inspect(input)
-        assert Unicode.IDNA.Punycode.decode(input) == {:error, :invalid_input}, inspect(input)
+        assert Punycode.encode(input) == {:error, :invalid_input}, inspect(input)
+        assert Punycode.decode(input) == {:error, :invalid_input}, inspect(input)
       end
     end
   end
 
   describe "bidi rule" do
     test "pure-LTR labels are not subject to the bidi rule" do
-      assert Unicode.IDNA.Bidi.validate("hello") == :ok
+      assert Bidi.validate("hello") == :ok
     end
 
     test "mixed LTR with RTL is rejected" do
       # RTL label may not contain Latin letters (they are :l class).
-      assert Unicode.IDNA.Bidi.validate("שabc") == {:error, :bidi}
+      assert Bidi.validate("שabc") == {:error, :bidi}
     end
 
     test "well-formed RTL label is accepted" do
-      assert Unicode.IDNA.Bidi.validate("שלום") == :ok
+      assert Bidi.validate("שלום") == :ok
     end
 
     test "returns :invalid_input, or false, for anything but a UTF-8 string" do
       for input <- [nil, :atom, 123, ["a"], <<0xFF>>, "a" <> <<0xC3>>] do
-        assert Unicode.IDNA.Bidi.validate(input) == {:error, :invalid_input}, inspect(input)
+        assert Bidi.validate(input) == {:error, :invalid_input}, inspect(input)
 
-        assert Unicode.IDNA.Bidi.validate_in_bidi_domain(input) == {:error, :invalid_input},
+        assert Bidi.validate_in_bidi_domain(input) == {:error, :invalid_input},
                inspect(input)
 
-        refute Unicode.IDNA.Bidi.bidi_label?(input), inspect(input)
+        refute Bidi.bidi_label?(input), inspect(input)
       end
     end
   end
 
   describe "CONTEXTJ" do
     test "isolated ZWNJ is rejected" do
-      assert Unicode.IDNA.Context.validate("a‌b") == {:error, :context}
+      assert Context.validate("a‌b") == {:error, :context}
     end
 
     test "isolated ZWJ is rejected" do
-      assert Unicode.IDNA.Context.validate("a‍b") == {:error, :context}
+      assert Context.validate("a‍b") == {:error, :context}
     end
 
     test "label without join controls is accepted" do
-      assert Unicode.IDNA.Context.validate("hello") == :ok
+      assert Context.validate("hello") == :ok
     end
 
     test "returns :invalid_input for anything but a UTF-8 string" do
       for input <- [nil, :atom, 123, ["a"], <<0xFF>>, "a" <> <<0xC3>>] do
-        assert Unicode.IDNA.Context.validate(input) == {:error, :invalid_input}, inspect(input)
+        assert Context.validate(input) == {:error, :invalid_input}, inspect(input)
       end
     end
   end

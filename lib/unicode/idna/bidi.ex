@@ -11,6 +11,13 @@ defmodule Unicode.IDNA.Bidi do
 
   alias Unicode.BidiClass
 
+  # RFC 5893 §2: the Bidi_Class values allowed in, and at the end of,
+  # an RTL label and an LTR label.
+  @rtl_allowed [:r, :al, :an, :en, :es, :cs, :et, :on, :bn, :nsm]
+  @rtl_end [:r, :al, :en, :an]
+  @ltr_allowed [:l, :en, :es, :cs, :et, :on, :bn, :nsm]
+  @ltr_end [:l, :en]
+
   @doc """
   Returns `true` if the label contains a right-to-left character
   and therefore must satisfy the bidi rule.
@@ -168,38 +175,27 @@ defmodule Unicode.IDNA.Bidi do
     end
   end
 
-  @rtl_allowed [:r, :al, :an, :en, :es, :cs, :et, :on, :bn, :nsm]
-  @rtl_end [:r, :al, :en, :an]
-
   defp check_rtl(classes) do
-    cond do
-      not Enum.all?(classes, &(&1 in @rtl_allowed)) ->
-        {:error, :bidi}
-
-      true ->
-        end_class = trailing_non_nsm(classes)
-        has_en? = :en in classes
-        has_an? = :an in classes
-
-        cond do
-          end_class not in @rtl_end -> {:error, :bidi}
-          has_en? and has_an? -> {:error, :bidi}
-          true -> :ok
-        end
+    if Enum.all?(classes, &(&1 in @rtl_allowed)) do
+      check_rtl_end(trailing_non_nsm(classes), classes)
+    else
+      {:error, :bidi}
     end
   end
 
-  @ltr_allowed [:l, :en, :es, :cs, :et, :on, :bn, :nsm]
-  @ltr_end [:l, :en]
+  defp check_rtl_end(end_class, classes) do
+    cond do
+      end_class not in @rtl_end -> {:error, :bidi}
+      :en in classes and :an in classes -> {:error, :bidi}
+      true -> :ok
+    end
+  end
 
   defp check_ltr(classes) do
-    cond do
-      not Enum.all?(classes, &(&1 in @ltr_allowed)) ->
-        {:error, :bidi}
-
-      true ->
-        end_class = trailing_non_nsm(classes)
-        if end_class in @ltr_end, do: :ok, else: {:error, :bidi}
+    if Enum.all?(classes, &(&1 in @ltr_allowed)) and trailing_non_nsm(classes) in @ltr_end do
+      :ok
+    else
+      {:error, :bidi}
     end
   end
 

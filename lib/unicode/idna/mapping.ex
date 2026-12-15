@@ -59,13 +59,14 @@ defmodule Unicode.IDNA.Mapping do
   """
   @spec lookup(non_neg_integer) :: result
   for {first, last, status, mapping} <- Utils.idna_mapping() do
-    cond do
-      first == last ->
-        def lookup(unquote(first)), do: {unquote(status), unquote(mapping)}
-
-      true ->
-        def lookup(codepoint) when codepoint in unquote(first)..unquote(last),
-          do: {unquote(status), unquote(mapping)}
+    if first == last do
+      def lookup(unquote(first)) do
+        {unquote(status), unquote(mapping)}
+      end
+    else
+      def lookup(codepoint) when codepoint in unquote(first)..unquote(last) do
+        {unquote(status), unquote(mapping)}
+      end
     end
   end
 end

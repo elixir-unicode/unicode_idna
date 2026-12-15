@@ -119,27 +119,28 @@ defmodule Unicode.IDNA.Punycode do
     end
   end
 
-  defp process_codepoints(codepoints, output, n, delta, bias, h, b) do
-    Enum.reduce_while(codepoints, {:ok, output, delta, bias, h}, fn c,
-                                                                    {:ok, out, d, bias_acc, h_acc} ->
-      cond do
-        c < n ->
-          new_d = d + 1
+  # RFC 3492 §6.3, the inner loop over every code point for the current
+  # value of `n`.
+  defp process_codepoints([], output, _n, delta, bias, h, _b) do
+    {:ok, output, delta, bias, h}
+  end
 
-          if new_d > @maxint do
-            {:halt, {:error, :overflow}}
-          else
-            {:cont, {:ok, out, new_d, bias_acc, h_acc}}
-          end
+  defp process_codepoints([c | _rest], _output, n, delta, _bias, _h, _b)
+       when c < n and delta + 1 > @maxint do
+    {:error, :overflow}
+  end
 
-        c == n ->
-          {new_out, new_bias} = emit_delta(out, d, bias_acc, h_acc, b)
-          {:cont, {:ok, new_out, 0, new_bias, h_acc + 1}}
+  defp process_codepoints([c | rest], output, n, delta, bias, h, b) when c < n do
+    process_codepoints(rest, output, n, delta + 1, bias, h, b)
+  end
 
-        true ->
-          {:cont, {:ok, out, d, bias_acc, h_acc}}
-      end
-    end)
+  defp process_codepoints([n | rest], output, n, delta, bias, h, b) do
+    {new_output, new_bias} = emit_delta(output, delta, bias, h, b)
+    process_codepoints(rest, new_output, n, 0, new_bias, h + 1, b)
+  end
+
+  defp process_codepoints([_c | rest], output, n, delta, bias, h, b) do
+    process_codepoints(rest, output, n, delta, bias, h, b)
   end
 
   defp emit_delta(output, delta, bias, h, b) do
@@ -291,30 +292,37 @@ defmodule Unicode.IDNA.Punycode do
         {:error, :invalid_input}
 
       digit ->
-        new_i = i + digit * w
+        decode_digit(digit, rest, i + digit * w, bias, w, k)
+    end
+  end
 
-        if new_i > @maxint do
-          {:error, :overflow}
-        else
-          t =
-            cond do
-              k <= bias + @tmin -> @tmin
-              k >= bias + @tmax -> @tmax
-              true -> k - bias
-            end
+  defp decode_digit(_digit, _rest, new_i, _bias, _w, _k) when new_i > @maxint do
+    {:error, :overflow}
+  end
 
-          if digit < t do
-            {:ok, new_i, rest}
-          else
-            new_w = w * (@base - t)
+  defp decode_digit(digit, rest, new_i, bias, w, k) do
+    threshold = decode_threshold(k, bias)
 
-            if new_w > @maxint do
-              {:error, :overflow}
-            else
-              decode_one(rest, new_i, bias, new_w, k + @base)
-            end
-          end
-        end
+    if digit < threshold do
+      {:ok, new_i, rest}
+    else
+      decode_next(rest, new_i, bias, w * (@base - threshold), k)
+    end
+  end
+
+  defp decode_next(_rest, _i, _bias, new_w, _k) when new_w > @maxint do
+    {:error, :overflow}
+  end
+
+  defp decode_next(rest, i, bias, new_w, k) do
+    decode_one(rest, i, bias, new_w, k + @base)
+  end
+
+  defp decode_threshold(k, bias) do
+    cond do
+      k <= bias + @tmin -> @tmin
+      k >= bias + @tmax -> @tmax
+      true -> k - bias
     end
   end
 

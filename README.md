@@ -4,17 +4,35 @@ Pure-Elixir implementation of [UTS #46](https://www.unicode.org/reports/tr46/) *
 
 The library converts domain names between their Unicode and ASCII (Punycode `xn--` prefixed) representations and validates that each label conforms to IDNA 2008 as relaxed by UTS #46. It passes the full [`IdnaTestV2.txt`](https://www.unicode.org/Public/17.0.0/idna/IdnaTestV2.txt) conformance suite — 6,389 rows × 3 operations = 19,167 assertions — for Unicode 17.0.
 
+## Features
+
+* **UTS #46 processing** — `to_ascii/2` and `to_unicode/2` for a domain name or a list of labels, non-transitional by default as in modern browsers.
+
+* **Whole hosts** — `host_to_ascii/2` and `host_to_unicode/2` for a `Host` header or URL authority, with IP literals in canonical form, a port and a trailing root dot.
+
+* **Safe display** — `to_display/2` and `host_to_display/2` show a domain name in Unicode only where the UTS #39 checks browsers use find it safe, so a homograph spoof stays in `xn--` form.
+
+* **UTS #39 checks** — restriction levels, confusable skeletons, whole-script confusables and mixed numbers in `Unicode.IDNA.Security`.
+
+* **Never raises** — invalid input or options return `{:error, :invalid_input}` or `{:error, :invalid_options}`.
+
+* **Conformance** — passes the full UTS #46 conformance suite.
+
+## Supported Elixir and OTP versions
+
+`unicode_idna` supports **Elixir 1.17** and later on **OTP 26** and later.
+
 ## Installation
 
 ```elixir
 def deps do
   [
-    {:unicode_idna, "~> 0.1"}
+    {:unicode_idna, "~> 0.3"}
   ]
 end
 ```
 
-## Usage
+## Quick start
 
 `Unicode.IDNA.to_ascii/2` and `Unicode.IDNA.to_unicode/2` accept either a full domain name as a `String.t` or a list of labels. The return value mirrors the input shape: a string in returns a string out (labels are rejoined with `.`); a list in returns the list of processed labels.
 
@@ -61,7 +79,7 @@ iex> Unicode.IDNA.host_to_unicode("xn--bcher-kva.de.")
 {:ok, "bücher.de."}
 ```
 
-### Showing a domain name to a person
+## Showing a domain name to a person
 
 `Unicode.IDNA.to_unicode/2` returns any valid label in Unicode, including one built to look like another. `Unicode.IDNA.to_display/2` and `Unicode.IDNA.host_to_display/2` apply the [UTS #39](https://www.unicode.org/reports/tr39/) checks browsers use and leave a label that fails them in its `xn--` form, so a spoof does not read as the name it imitates. Store and compare the ASCII form; use the display form only to show it.
 
@@ -107,13 +125,15 @@ The checks are the UTS #39 restriction level (moderately restrictive by default,
 ## Options
 
 | Option | Default | Meaning |
-| --- | --- | --- |
+|---|---|---|
 | `:transitional` | `false` | UTS #46 transitional vs. non-transitional processing. The default `false` matches modern browsers (Chrome, Firefox, Safari). |
 | `:check_hyphens` | `true` | Reject leading/trailing hyphens and `--` at positions 3–4 (the latter is suppressed for labels that came from a Punycode-decoded ACE form). |
 | `:check_bidi` | `true` | If any label contains a right-to-left character, every label in the domain must satisfy the RFC 5893 bidi rule. |
 | `:check_joiners` | `true` | Labels containing ZWJ (U+200D) or ZWNJ (U+200C) must satisfy the CONTEXTJ rules of RFC 5892 Appendix A. |
 | `:use_std3_ascii_rules` | `true` | Restrict ASCII characters in a label to letters, digits and hyphen. Set `false` to allow `_` and other STD3-disallowed ASCII (e.g. for Twitter-style permissive subdomain rules). |
 | `:verify_dns_length` | `true` | Reject empty labels, labels longer than 63 octets, and full domains longer than 253 octets per RFC 1035. |
+
+`to_display/2` and `host_to_display/2` also take `:restriction_level` (default `:moderately_restrictive`) and `:allowed_confusable_scripts` (default `[]`), described in `Unicode.IDNA.to_display/2`.
 
 ## Refreshing Unicode data
 
@@ -122,3 +142,15 @@ mix unicode_idna.download
 ```
 
 This refreshes `data/idna_mapping_table.txt` and `data/idna_test_v2.txt` (the conformance vectors) from UTS #46, and `data/identifier_status.txt` and `data/confusables.txt` from UTS #39, all from `unicode.org`. The bundled files are committed to source control; the task exists to make version bumps reproducible.
+
+## Documentation
+
+* **[Unicode.IDNA](https://hexdocs.pm/unicode_idna/Unicode.IDNA.html)** — the conversion functions and their options.
+
+* **[Unicode.IDNA.Security](https://hexdocs.pm/unicode_idna/Unicode.IDNA.Security.html)** — the UTS #39 checks.
+
+Full documentation is on [HexDocs](https://hexdocs.pm/unicode_idna).
+
+## License
+
+`unicode_idna` is licensed under the Apache License 2.0, and the bundled Unicode data under the Unicode License v3. See [LICENSE.md](https://github.com/elixir-unicode/unicode_idna/blob/v0.3.0/LICENSE.md).
