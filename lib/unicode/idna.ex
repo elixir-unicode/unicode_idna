@@ -14,12 +14,14 @@ defmodule Unicode.IDNA do
 
   The default options track *non-transitional* UTS #46 processing with all checks enabled, which matches modern browsers (Chrome, Firefox, Safari).
 
+  `to_unicode/2` returns any valid label in Unicode, including one built to look like another. To show a domain name to a person, use `to_display/2` or `host_to_display/2`, which leave a label that fails the UTS #39 checks of `Unicode.IDNA.Security` in its ASCII form.
+
   Punycode encoding and decoding are also exposed directly as `Unicode.IDNA.Punycode.encode/1` and `Unicode.IDNA.Punycode.decode/1` for callers needing the raw RFC 3492 primitives without the surrounding UTS #46 processing.
 
   """
 
   alias Unicode.BidiClass
-  alias Unicode.IDNA.{Bidi, Context, Mapping, Punycode}
+  alias Unicode.IDNA.{Bidi, Context, Mapping, Punycode, Security}
 
   @ace_prefix "xn--"
   @label_separators [".", "。", "．", "｡"]
@@ -79,7 +81,9 @@ defmodule Unicode.IDNA do
           check_bidi: boolean,
           check_joiners: boolean,
           use_std3_ascii_rules: boolean,
-          verify_dns_length: boolean
+          verify_dns_length: boolean,
+          restriction_level: Security.restriction_level(),
+          allowed_confusable_scripts: [atom]
         ]
 
   @default_options [
@@ -362,6 +366,119 @@ defmodule Unicode.IDNA do
     convert_host(host, options, &to_unicode/2)
   end
 
+  @doc """
+  Returns the form of a domain name to show to a person: each label in Unicode where that is safe, and in its ASCII (`xn--`) form where it is not.
+
+  UTS #46 ToUnicode (`to_unicode/2`) returns any valid label in Unicode, including one built to look like another, such as `аpple` with a Cyrillic `а`. This function applies the UTS #39 checks in `Unicode.IDNA.Security.safe_label?/2` to each label and leaves a label that fails them in ASCII, so that a spoof reads as `xn--pple-43d` rather than as `apple`. Browsers decide which domain names to show in Unicode in the same way.
+
+  The form returned is for display only. Store and compare the ASCII form from `to_ascii/2`.
+
+  ### Arguments
+
+  * `domain` is either a `t:String.t/0` or a list of label `t:String.t/0`s; see `to_ascii/2` for the shape semantics.
+
+  * `options` is a keyword list of options.
+
+  ### Options
+
+  * The UTS #46 options of `to_unicode/2`. See the type `t:options/0`.
+
+  * `:restriction_level` is the least restrictive UTS #39 restriction level a label may have and still be shown in Unicode. The default is `:moderately_restrictive`. See `Unicode.IDNA.Security.safe_label?/2`.
+
+  * `:allowed_confusable_scripts` is a list of scripts, such as `[:cyrillic]`, whose labels are shown in Unicode even when every letter has an ASCII look-alike. The default is `[]`.
+
+  ### Returns
+
+  * `{:ok, display_domain}` on success — string in / string out, list in / list out.
+
+  * `{:error, reason}` on failure, as `to_unicode/2` returns it.
+
+  ### Examples
+
+      iex> Unicode.IDNA.to_display("xn--bcher-kva.de")
+      {:ok, "bücher.de"}
+
+      iex> Unicode.IDNA.to_display("xn--pple-43d.com")
+      {:ok, "xn--pple-43d.com"}
+
+      iex> Unicode.IDNA.to_display("рус.рф")
+      {:ok, "xn--p1acf.рф"}
+
+      iex> Unicode.IDNA.to_display("рус.рф", allowed_confusable_scripts: [:cyrillic])
+      {:ok, "рус.рф"}
+
+  """
+  @spec to_display(term(), options) :: {:ok, String.t() | [String.t()]} | {:error, error}
+  def to_display(domain, options \\ [])
+
+  def to_display(domain, options) when is_binary(domain) do
+    case to_display(String.split(domain, @label_separators), options) do
+      {:ok, display_labels} -> {:ok, Enum.join(display_labels, ".")}
+      {:error, _} = error -> error
+    end
+  end
+
+  def to_display(labels, options) when is_list(labels) do
+    with {:ok, unicode_labels} <- to_unicode(labels, options) do
+      display_labels(unicode_labels, options, [])
+    end
+  end
+
+  def to_display(_domain, _options) do
+    {:error, :invalid_input}
+  end
+
+  @doc """
+  Returns the form of a host to show to a person.
+
+  The host is read as `host_to_ascii/2` reads it, and its domain name is shown as `to_display/2` shows it: IP addresses in canonical form, and each label in Unicode only where that is safe.
+
+  ### Arguments
+
+  * `host` is a `t:String.t/0`; see `host_to_ascii/2`.
+
+  * `options` is a keyword list of options; see `to_display/2`.
+
+  ### Returns
+
+  * `{:ok, display_host}` on success.
+
+  * `{:error, reason}` on failure, as `host_to_ascii/2` returns it.
+
+  ### Examples
+
+      iex> Unicode.IDNA.host_to_display("xn--bcher-kva.de:8080")
+      {:ok, "bücher.de:8080"}
+
+      iex> Unicode.IDNA.host_to_display("аррӏе.com")
+      {:ok, "xn--80ak6aa92e.com"}
+
+  """
+  @spec host_to_display(term(), options) :: {:ok, String.t()} | {:error, error}
+  def host_to_display(host, options \\ []) do
+    convert_host(host, options, &to_display/2)
+  end
+
+  defp display_labels([], _options, displayed) do
+    {:ok, Enum.reverse(displayed)}
+  end
+
+  defp display_labels([label | rest], options, displayed) do
+    if Security.safe_label?(label, options) do
+      display_labels(rest, options, [label | displayed])
+    else
+      ascii_label(label, rest, options, displayed)
+    end
+  end
+
+  defp ascii_label(label, rest, options, displayed) do
+    case Punycode.encode(label) do
+      {:ok, encoded} -> display_labels(rest, options, [@ace_prefix <> encoded | displayed])
+      {:error, :overflow} -> {:error, :punycode_overflow}
+      {:error, :invalid_input} -> {:error, :invalid_input}
+    end
+  end
+
   ## Input checks
 
   # Every label is a valid UTF-8 binary, and the list is proper.
@@ -399,8 +516,28 @@ defmodule Unicode.IDNA do
     is_boolean(value)
   end
 
+  defp valid_option?({:restriction_level, level}) do
+    level in Security.restriction_levels()
+  end
+
+  defp valid_option?({:allowed_confusable_scripts, scripts}) do
+    atom_list?(scripts)
+  end
+
   defp valid_option?({_key, _value}) do
     true
+  end
+
+  defp atom_list?([]) do
+    true
+  end
+
+  defp atom_list?([script | rest]) when is_atom(script) do
+    atom_list?(rest)
+  end
+
+  defp atom_list?(_other) do
+    false
   end
 
   ## Hosts
@@ -906,6 +1043,7 @@ defmodule Unicode.IDNA do
     case Punycode.encode(text) do
       {:ok, encoded} -> {:ok, @ace_prefix <> encoded}
       {:error, :overflow} -> {:error, :punycode_overflow}
+      {:error, :invalid_input} -> {:error, :invalid_input}
     end
   end
 

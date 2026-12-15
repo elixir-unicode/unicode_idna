@@ -4,6 +4,10 @@
 
 ### Added
 
+* `Unicode.IDNA.to_display/2` and `host_to_display/2` — show each label in Unicode only where UTS #39 finds it safe, and in `xn--` form where it could be mistaken for another. Options `:restriction_level` and `:allowed_confusable_scripts`.
+
+* `Unicode.IDNA.Security` — UTS #39 `restriction_level/1`, `skeleton/1`, `confusable_with_latin?/1`, `mixed_numbers?/1` and `safe_label?/2`, from the bundled `IdentifierStatus.txt` and `confusables.txt`.
+
 * `Unicode.IDNA.host_to_ascii/2` and `host_to_unicode/2` — convert a whole host (domain name or IP address, optional port and trailing root dot) as a `Host` header writes it. IPv6 is written as browsers write it, and a name ending in a number must be a strict IPv4 address.
 
 ### Fixed

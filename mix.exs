@@ -35,7 +35,7 @@ defmodule Unicode.IDNA.MixProject do
   defp package do
     [
       maintainers: ["Kip Cole"],
-      licenses: ["Apache-2.0"],
+      licenses: ["Apache-2.0", "Unicode-3.0"],
       links: links(),
       files: [
         "lib",

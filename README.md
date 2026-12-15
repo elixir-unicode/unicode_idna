@@ -61,6 +61,29 @@ iex> Unicode.IDNA.host_to_unicode("xn--bcher-kva.de.")
 {:ok, "bücher.de."}
 ```
 
+### Showing a domain name to a person
+
+`Unicode.IDNA.to_unicode/2` returns any valid label in Unicode, including one built to look like another. `Unicode.IDNA.to_display/2` and `Unicode.IDNA.host_to_display/2` apply the [UTS #39](https://www.unicode.org/reports/tr39/) checks browsers use and leave a label that fails them in its `xn--` form, so a spoof does not read as the name it imitates. Store and compare the ASCII form; use the display form only to show it.
+
+```elixir
+iex> Unicode.IDNA.to_display("xn--bcher-kva.de")
+{:ok, "bücher.de"}
+
+# A Cyrillic "а" among Latin letters
+iex> Unicode.IDNA.to_display("аpple.com")
+{:ok, "xn--pple-43d.com"}
+
+# Written wholly in Cyrillic letters that look like "apple"
+iex> Unicode.IDNA.host_to_display("аррӏе.com:443")
+{:ok, "xn--80ak6aa92e.com:443"}
+
+# Genuine words whose letters all have ASCII look-alikes can be allowed by script
+iex> Unicode.IDNA.to_display("рус.рф", allowed_confusable_scripts: [:cyrillic])
+{:ok, "рус.рф"}
+```
+
+The checks are the UTS #39 restriction level (moderately restrictive by default, as in Firefox), the whole-script-confusable test against ASCII, and the mixed-number test; `Unicode.IDNA.Security` exposes each of them. Labels containing a zero-width joiner or non-joiner are shown in `xn--` form, because UTS #39 leaves those characters out of the identifier profile.
+
 ## Public API
 
 * `Unicode.IDNA.to_ascii/2` — UTS #46 ToASCII. Accepts a `t:String.t/0` or a list of label strings; returns the same shape.
@@ -68,6 +91,10 @@ iex> Unicode.IDNA.host_to_unicode("xn--bcher-kva.de.")
 * `Unicode.IDNA.to_unicode/2` — UTS #46 ToUnicode, with the same dual-shape semantics.
 
 * `Unicode.IDNA.host_to_ascii/2` and `Unicode.IDNA.host_to_unicode/2` — the same conversions for a whole host: a domain name or an IP address, with an optional port and trailing root dot.
+
+* `Unicode.IDNA.to_display/2` and `Unicode.IDNA.host_to_display/2` — the form of a domain name or host to show to a person: Unicode where that is safe, `xn--` where a label could be mistaken for another.
+
+* `Unicode.IDNA.Security` — the UTS #39 checks behind them: `restriction_level/1`, `skeleton/1`, `confusable_with_latin?/1`, `mixed_numbers?/1` and `safe_label?/2`.
 
 * `Unicode.IDNA.valid_label?/2` — predicate for a single label, equivalent to `match?({:ok, _}, to_ascii([label], options))`.
 
@@ -94,4 +121,4 @@ iex> Unicode.IDNA.host_to_unicode("xn--bcher-kva.de.")
 mix unicode_idna.download
 ```
 
-This refreshes `data/idna_mapping_table.txt` and `data/idna_test_v2.txt` (the conformance vectors) from `unicode.org`. The bundled files are committed to source control; the task exists to make version bumps reproducible.
+This refreshes `data/idna_mapping_table.txt` and `data/idna_test_v2.txt` (the conformance vectors) from UTS #46, and `data/identifier_status.txt` and `data/confusables.txt` from UTS #39, all from `unicode.org`. The bundled files are committed to source control; the task exists to make version bumps reproducible.

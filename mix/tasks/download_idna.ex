@@ -10,6 +10,12 @@ defmodule Mix.Tasks.UnicodeIdna.Download do
   * `idna_test_v2.txt` — UTS #46 conformance test vectors used by
     the test suite.
 
+  * `identifier_status.txt` — UTS #39 `Identifier_Status`, the
+    identifier profile used by `Unicode.IDNA.Security`.
+
+  * `confusables.txt` — UTS #39 confusable prototypes, used by
+    `Unicode.IDNA.Security.skeleton/1`.
+
   The `Bidi_Class` and `Joining_Type` properties consumed by
   `Unicode.IDNA.Bidi` and `Unicode.IDNA.Context` come from the
   `unicode` package via `Unicode.bidi_class/1` and
@@ -26,6 +32,7 @@ defmodule Mix.Tasks.UnicodeIdna.Download do
   @unicode_full_release "17.0.0"
 
   @idna_root "https://www.unicode.org/Public/#{@unicode_full_release}/idna/"
+  @security_root "https://www.unicode.org/Public/#{@unicode_full_release}/security/"
 
   @unicode_unsafe_https "UNICODE_UNSAFE_HTTPS"
   @unicode_default_timeout "120000"
@@ -44,7 +51,9 @@ defmodule Mix.Tasks.UnicodeIdna.Download do
   defp required_files do
     [
       {Path.join(@idna_root, "IdnaMappingTable.txt"), data_path("idna_mapping_table.txt")},
-      {Path.join(@idna_root, "IdnaTestV2.txt"), data_path("idna_test_v2.txt")}
+      {Path.join(@idna_root, "IdnaTestV2.txt"), data_path("idna_test_v2.txt")},
+      {Path.join(@security_root, "IdentifierStatus.txt"), data_path("identifier_status.txt")},
+      {Path.join(@security_root, "confusables.txt"), data_path("confusables.txt")}
     ]
   end
 
