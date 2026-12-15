@@ -45,7 +45,7 @@ defmodule Unicode.IDNA.SecurityTest do
     test "a character outside the identifier profile is unrestricted" do
       assert Security.restriction_level("x‍y") == :unrestricted
       assert Security.restriction_level("Ꭺbc") == :unrestricted
-      # Bopomofo is Limited_Use, not Allowed, in UTS #39 for Unicode 17.
+      # Bopomofo is Limited_Use, not Allowed, in UTS #39 for Unicode 18.
       assert Security.restriction_level("ㄅㄆ漢abc") == :unrestricted
       assert Security.restriction_level("a!") == :unrestricted
       assert Security.restriction_level("͸") == :unrestricted

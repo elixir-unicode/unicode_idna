@@ -16,9 +16,9 @@ License.
 
 The files under `data/` are Unicode data files, redistributed under the Unicode License v3:
 
-* `idna_mapping_table.txt` and `idna_test_v2.txt` — from [UTS #46](https://www.unicode.org/Public/17.0.0/idna/).
+* `idna_mapping_table.txt` and `idna_test_v2.txt` — from [UTS #46](https://www.unicode.org/Public/18.0.0/idna/).
 
-* `identifier_status.txt` and `confusables.txt` — from [UTS #39](https://www.unicode.org/Public/17.0.0/security/).
+* `identifier_status.txt` and `confusables.txt` — from [UTS #39](https://www.unicode.org/Public/18.0.0/security/).
 
 ```text
 UNICODE LICENSE V3

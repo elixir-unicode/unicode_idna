@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.4.0] — Unreleased
+
+### Changed
+
+* IDNA mapping, conformance and UTS #39 security data updated to Unicode 18.0.0, matching the `unicode` dependency. Passes all 6,394 `IdnaTestV2.txt` rows in each mode.
+
 ## [v0.3.0] — 2026-12-15
 
 ### Added

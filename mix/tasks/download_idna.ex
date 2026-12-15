@@ -29,7 +29,7 @@ defmodule Mix.Tasks.UnicodeIdna.Download do
 
   @shortdoc "Download Unicode IDNA data files"
 
-  @unicode_full_release "17.0.0"
+  @unicode_full_release "18.0.0"
 
   @idna_root "https://www.unicode.org/Public/#{@unicode_full_release}/idna/"
   @security_root "https://www.unicode.org/Public/#{@unicode_full_release}/security/"
