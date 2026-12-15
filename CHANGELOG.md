@@ -2,6 +2,10 @@
 
 ## [v0.3.0] — Unreleased
 
+### Added
+
+* `Unicode.IDNA.host_to_ascii/2` and `host_to_unicode/2` — convert a whole host (domain name or IP address, optional port and trailing root dot) as a `Host` header writes it. IPv6 is written as browsers write it, and a name ending in a number must be a strict IPv4 address.
+
 ### Fixed
 
 * Every public function returns an error instead of raising on input that is not a UTF-8 string or a proper list of them: `{:error, :invalid_input}`, or `false` from `valid_label?/2` and `Bidi.bidi_label?/1`.

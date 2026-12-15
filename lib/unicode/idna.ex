@@ -38,6 +38,8 @@ defmodule Unicode.IDNA do
           | :domain_too_long
           | :invalid_input
           | :invalid_options
+          | :invalid_ip_address
+          | :invalid_port
 
   @typedoc """
   Options controlling UTS #46 processing.
@@ -274,6 +276,92 @@ defmodule Unicode.IDNA do
     false
   end
 
+  @doc """
+  Applies UTS #46 ToASCII to a host as a `Host` header or a URL's authority writes it: a domain name or an IP address, optionally followed by a port.
+
+  `to_ascii/2` treats its input as domain labels only. This function first recognises the parts of a host that are not labels:
+
+  * an IPv4 address (`127.0.0.1`), an IPv6 address (`::1`) or a bracketed IPv6 address (`[::1]`) is returned in its canonical form, unchanged by IDNA processing. An IPv6 address is written as the WHATWG URL Standard writes it, and so as browsers send it in a `Host` or `Origin` header: lowercase hexadecimal, the first longest run of two or more zero groups compressed to `::`, and no dotted IPv4 tail (`::ffff:1.2.3.4` is `::ffff:102:304`).
+
+  * a port (`bücher.de:8080`, `[::1]:4000`) is checked to be a decimal number from 0 to 65535 and is kept.
+
+  * a trailing root dot (`bücher.de.`) is kept, rather than refused as an empty label.
+
+  * a domain name whose last label is a number must be a valid IPv4 address, as in the WHATWG URL Standard, so `1.2.3.256` and `0x7f.1` are refused rather than taken as names. IPv4 addresses are read strictly: leading zeros, octal and hexadecimal parts and shortened forms (`127.1`) are refused.
+
+  ### Arguments
+
+  * `host` is a `t:String.t/0` holding a domain name, an IPv4 address, an IPv6 address with or without brackets, and an optional `:port`. A port may only follow a domain name, an IPv4 address or a bracketed IPv6 address.
+
+  * `options` is a keyword list of UTS #46 options applied to a domain name. See the type `t:options/0`.
+
+  ### Returns
+
+  * `{:ok, ascii_host}` on success: the domain name in ASCII, or the canonical IP address, followed by the port if there was one.
+
+  * `{:error, :invalid_ip_address}` for an IP address that is malformed, carries an IPv6 zone (`%eth0`), or a domain name whose last label is a number but which is not a valid IPv4 address.
+
+  * `{:error, :invalid_port}` for a port that is not a decimal number from 0 to 65535.
+
+  * `{:error, reason}` for any other failure, as `to_ascii/2` returns it.
+
+  ### Examples
+
+      iex> Unicode.IDNA.host_to_ascii("Bücher.de:8080")
+      {:ok, "xn--bcher-kva.de:8080"}
+
+      iex> Unicode.IDNA.host_to_ascii("bücher.de.")
+      {:ok, "xn--bcher-kva.de."}
+
+      iex> Unicode.IDNA.host_to_ascii("[0:0:0:0:0:0:0:1]:4000")
+      {:ok, "[::1]:4000"}
+
+      iex> Unicode.IDNA.host_to_ascii("127.0.0.1")
+      {:ok, "127.0.0.1"}
+
+      iex> Unicode.IDNA.host_to_ascii("1.2.3.256")
+      {:error, :invalid_ip_address}
+
+      iex> Unicode.IDNA.host_to_ascii("bücher.de:99999")
+      {:error, :invalid_port}
+
+  """
+  @spec host_to_ascii(term(), options) :: {:ok, String.t()} | {:error, error}
+  def host_to_ascii(host, options \\ []) do
+    convert_host(host, options, &to_ascii/2)
+  end
+
+  @doc """
+  Applies UTS #46 ToUnicode to a host as a `Host` header or a URL's authority writes it.
+
+  The host is read as `host_to_ascii/2` reads it: an IP address is returned in its canonical form, a port and a trailing root dot are kept, and only a domain name is converted.
+
+  ### Arguments
+
+  * `host` is a `t:String.t/0`; see `host_to_ascii/2`.
+
+  * `options` is a keyword list of UTS #46 options. See the type `t:options/0`.
+
+  ### Returns
+
+  * `{:ok, unicode_host}` on success.
+
+  * `{:error, reason}` on failure, as `host_to_ascii/2` returns it.
+
+  ### Examples
+
+      iex> Unicode.IDNA.host_to_unicode("xn--bcher-kva.de:8080")
+      {:ok, "bücher.de:8080"}
+
+      iex> Unicode.IDNA.host_to_unicode("[::1]")
+      {:ok, "[::1]"}
+
+  """
+  @spec host_to_unicode(term(), options) :: {:ok, String.t()} | {:error, error}
+  def host_to_unicode(host, options \\ []) do
+    convert_host(host, options, &to_unicode/2)
+  end
+
   ## Input checks
 
   # Every label is a valid UTF-8 binary, and the list is proper.
@@ -313,6 +401,227 @@ defmodule Unicode.IDNA do
 
   defp valid_option?({_key, _value}) do
     true
+  end
+
+  ## Hosts
+
+  # A host is split into the address or name and the port, the name
+  # is converted, and the port is written back.
+  defp convert_host(host, options, convert) when is_binary(host) do
+    with :ok <- validate_labels([host]),
+         {:ok, _options} <- validate_options(options),
+         {:ok, address_or_name, port} <- split_host(host),
+         {:ok, converted} <- convert_address_or_name(address_or_name, options, convert) do
+      {:ok, join_port(converted, port)}
+    end
+  end
+
+  defp convert_host(_host, _options, _convert) do
+    {:error, :invalid_input}
+  end
+
+  # A bracketed IPv6 address, which may carry a port.
+  defp split_host("[" <> rest) do
+    case String.split(rest, "]", parts: 2) do
+      [literal, after_bracket] -> split_bracketed(literal, after_bracket)
+      [_unclosed] -> {:error, :invalid_ip_address}
+    end
+  end
+
+  # A bare IPv6 address cannot carry a port; anything else is a name
+  # or an IPv4 address with an optional port.
+  defp split_host(host) do
+    case parse_ipv6(host) do
+      {:ok, address} -> {:ok, {:bare_ipv6, address}, nil}
+      {:error, :invalid_ip_address} -> split_name(host)
+    end
+  end
+
+  defp split_bracketed(literal, after_bracket) do
+    with {:ok, address} <- parse_ipv6(literal),
+         {:ok, port} <- port_after_bracket(after_bracket) do
+      {:ok, {:ipv6, address}, port}
+    end
+  end
+
+  defp port_after_bracket("") do
+    {:ok, nil}
+  end
+
+  defp port_after_bracket(":" <> port) do
+    parse_port(port)
+  end
+
+  defp port_after_bracket(_other) do
+    {:error, :invalid_port}
+  end
+
+  defp split_name(host) do
+    case String.split(host, ":") do
+      [name] -> {:ok, {:name, name}, nil}
+      [name, port] -> name_with_port(name, port)
+      _more_colons -> {:error, :invalid_ip_address}
+    end
+  end
+
+  defp name_with_port(name, port) do
+    with {:ok, port} <- parse_port(port) do
+      {:ok, {:name, name}, port}
+    end
+  end
+
+  # The zone of a link-local address (`fe80::1%eth0`) is refused:
+  # `:inet` accepts it and drops it, which would change the address.
+  defp parse_ipv6(literal) do
+    if String.contains?(literal, "%") do
+      {:error, :invalid_ip_address}
+    else
+      ipv6_address(:inet.parse_ipv6strict_address(String.to_charlist(literal)))
+    end
+  end
+
+  defp ipv6_address({:ok, address}) do
+    {:ok, address}
+  end
+
+  defp ipv6_address({:error, _reason}) do
+    {:error, :invalid_ip_address}
+  end
+
+  defp parse_port(port) when byte_size(port) in 1..5 do
+    if ascii_digits?(port) and String.to_integer(port) <= 65_535 do
+      {:ok, String.to_integer(port)}
+    else
+      {:error, :invalid_port}
+    end
+  end
+
+  defp parse_port(_port) do
+    {:error, :invalid_port}
+  end
+
+  defp convert_address_or_name({:ipv6, address}, _options, _convert) do
+    {:ok, "[" <> serialize_ipv6(address) <> "]"}
+  end
+
+  defp convert_address_or_name({:bare_ipv6, address}, _options, _convert) do
+    {:ok, serialize_ipv6(address)}
+  end
+
+  defp convert_address_or_name({:name, name}, options, convert) do
+    {name, root} = split_root(name)
+
+    with {:ok, converted} <- convert.(name, options) do
+      name_or_ipv4(converted, root)
+    end
+  end
+
+  # A trailing label separator names the root. It is kept, written
+  # as `.`, instead of being refused as an empty label.
+  defp split_root(name) do
+    case Enum.find(@label_separators, &String.ends_with?(name, &1)) do
+      nil -> {name, ""}
+      separator -> {binary_part(name, 0, byte_size(name) - byte_size(separator)), "."}
+    end
+  end
+
+  # WHATWG URL Standard "ends in a number": a host whose last label is
+  # numeric is an IPv4 address or nothing. An IPv4 address has no
+  # root label, so a trailing dot is dropped from one.
+  defp name_or_ipv4(converted, root) do
+    if ends_in_number?(converted) do
+      parse_ipv4(converted)
+    else
+      {:ok, converted <> root}
+    end
+  end
+
+  defp ends_in_number?(name) do
+    last_label =
+      name
+      |> String.split(".")
+      |> List.last()
+
+    numeric_label?(last_label)
+  end
+
+  defp numeric_label?("0x" <> hex) do
+    hex_digits?(hex)
+  end
+
+  defp numeric_label?("0X" <> hex) do
+    hex_digits?(hex)
+  end
+
+  defp numeric_label?(label) do
+    label != "" and ascii_digits?(label)
+  end
+
+  defp parse_ipv4(name) do
+    case :inet.parse_ipv4strict_address(String.to_charlist(name)) do
+      {:ok, address} -> {:ok, List.to_string(:inet.ntoa(address))}
+      {:error, _reason} -> {:error, :invalid_ip_address}
+    end
+  end
+
+  defp ascii_digits?(text) do
+    text
+    |> :binary.bin_to_list()
+    |> Enum.all?(&(&1 in ?0..?9))
+  end
+
+  defp hex_digits?(text) do
+    text
+    |> :binary.bin_to_list()
+    |> Enum.all?(&(&1 in ?0..?9 or &1 in ?a..?f or &1 in ?A..?F))
+  end
+
+  # WHATWG URL Standard IPv6 serializer. `:inet.ntoa/1` is not used
+  # because it writes any address in `::/96` other than `::` and `::1`
+  # with a dotted IPv4 tail (`::2` as `::0.0.0.2`), which no browser
+  # sends.
+  defp serialize_ipv6(address) do
+    pieces = Tuple.to_list(address)
+
+    case longest_zero_run(pieces) do
+      {start, run_length} ->
+        {before_run, from_run} = Enum.split(pieces, start)
+        join_pieces(before_run) <> "::" <> join_pieces(Enum.drop(from_run, run_length))
+
+      nil ->
+        join_pieces(pieces)
+    end
+  end
+
+  # The first longest run of two or more zero pieces, as
+  # `{start_index, length}`, or `nil`.
+  defp longest_zero_run(pieces) do
+    pieces
+    |> Enum.with_index()
+    |> Enum.chunk_by(fn {piece, _index} -> piece == 0 end)
+    |> Enum.filter(fn [{piece, _index} | _rest] -> piece == 0 end)
+    |> Enum.max_by(&length/1, fn -> [] end)
+    |> zero_run()
+  end
+
+  defp zero_run([{0, start}, _second | _rest] = run) do
+    {start, length(run)}
+  end
+
+  defp zero_run(_shorter) do
+    nil
+  end
+
+  defp join_pieces(pieces) do
+    Enum.map_join(pieces, ":", &String.downcase(Integer.to_string(&1, 16)))
+  end
+
+  defp join_port(host, nil) do
+    host
+  end
+
+  defp join_port(host, port) do
+    host <> ":" <> Integer.to_string(port)
   end
 
   ## Internal pipeline

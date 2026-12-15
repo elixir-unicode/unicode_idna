@@ -45,11 +45,29 @@ iex> Unicode.IDNA.to_ascii("not_valid", use_std3_ascii_rules: false)
 {:ok, "not_valid"}
 ```
 
+`Unicode.IDNA.host_to_ascii/2` and `Unicode.IDNA.host_to_unicode/2` take a host as a `Host` header or a URL's authority writes it. IP addresses are returned in canonical form, a port and a trailing root dot are kept, and a name ending in a number must be a valid IPv4 address.
+
+```elixir
+iex> Unicode.IDNA.host_to_ascii("Bücher.de:8080")
+{:ok, "xn--bcher-kva.de:8080"}
+
+iex> Unicode.IDNA.host_to_ascii("[0:0:0:0:0:0:0:1]:4000")
+{:ok, "[::1]:4000"}
+
+iex> Unicode.IDNA.host_to_ascii("1.2.3.256")
+{:error, :invalid_ip_address}
+
+iex> Unicode.IDNA.host_to_unicode("xn--bcher-kva.de.")
+{:ok, "bücher.de."}
+```
+
 ## Public API
 
 * `Unicode.IDNA.to_ascii/2` — UTS #46 ToASCII. Accepts a `t:String.t/0` or a list of label strings; returns the same shape.
 
 * `Unicode.IDNA.to_unicode/2` — UTS #46 ToUnicode, with the same dual-shape semantics.
+
+* `Unicode.IDNA.host_to_ascii/2` and `Unicode.IDNA.host_to_unicode/2` — the same conversions for a whole host: a domain name or an IP address, with an optional port and trailing root dot.
 
 * `Unicode.IDNA.valid_label?/2` — predicate for a single label, equivalent to `match?({:ok, _}, to_ascii([label], options))`.
 
