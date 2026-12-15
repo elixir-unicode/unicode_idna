@@ -1,11 +1,5 @@
 # Changelog
 
-## [v0.4.0] — Unreleased
-
-### Changed
-
-* IDNA mapping, conformance and UTS #39 security data updated to Unicode 18.0.0, matching the `unicode` dependency. Passes all 6,394 `IdnaTestV2.txt` rows in each mode.
-
 ## [v0.3.0] — 2026-12-15
 
 ### Added
@@ -17,6 +11,8 @@
 * `Unicode.IDNA.host_to_ascii/2` and `host_to_unicode/2` — convert a whole host (domain name or IP address, optional port and trailing root dot) as a `Host` header writes it. IPv6 is written as browsers write it, and a name ending in a number must be a strict IPv4 address.
 
 ### Changed
+
+* IDNA mapping, conformance and UTS #39 security data updated to Unicode 18.0.0, matching the `unicode` dependency. Passes all 6,394 `IdnaTestV2.txt` rows in each mode.
 
 * Requires Elixir 1.17 or later and `unicode` 2.2 or later.
 
